@@ -1,0 +1,42 @@
+workflows:
+  major-live-ios-unsigned:
+    name: MAJOR LIVE iOS (Unsigned IPA)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen
+        script: brew install xcodegen || true
+      - name: Generate Xcode Project
+        script: xcodegen generate
+      - name: Build Unsigned Archive
+        script: |
+          xcodebuild clean build \
+            -project MAJOR_LIVE.xcodeproj \
+            -scheme MajorLiveApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CONFIGURATION_BUILD_DIR="$CM_BUILD_DIR/build_out"
+      - name: Ensure NSSupportsLiveActivities in Info.plist
+        script: |
+          PLIST="$CM_BUILD_DIR/build_out/MAJOR LIVE.app/Info.plist"
+          /usr/libexec/PlistBuddy -c "Delete :NSSupportsLiveActivities" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :NSSupportsLiveActivities bool true" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Delete :NSSupportsLiveActivitiesFrequentUpdates" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :NSSupportsLiveActivitiesFrequentUpdates bool true" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Print :NSSupportsLiveActivities" "$PLIST"
+      - name: Package IPA inside ZIP
+        script: |
+          mkdir -p "$CM_BUILD_DIR/Payload"
+          cp -r "$CM_BUILD_DIR/build_out/MAJOR LIVE.app" "$CM_BUILD_DIR/Payload/"
+          cd "$CM_BUILD_DIR"
+          zip -r MAJOR_LIVE.ipa Payload
+          zip -j MAJOR_LIVE_IPA.zip MAJOR_LIVE.ipa
+    artifacts:
+      - MAJOR_LIVE_IPA.zip
+      - MAJOR_LIVE.ipa
